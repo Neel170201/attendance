@@ -35,6 +35,10 @@ button:focus-visible { outline:3px solid #7cc3b6 !important; outline-offset:2px;
 input, textarea { font-size:16px !important; } /* stops iPhone zoom on focus */
 [data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:var(--r-ctl); overflow:hidden; background:var(--surface); }
 
+/* Main buttons stay teal even if the theme file is old or missing */
+button[kind="primary"]:not(:disabled), button[kind="primaryFormSubmit"]:not(:disabled) {
+  background:var(--accent) !important; border-color:var(--accent) !important; color:#fff !important; }
+
 /* Segmented menus */
 .st-key-admin_nav [role="radiogroup"], .st-key-login_switch [role="radiogroup"],
 .st-key-report_tabs [role="radiogroup"] { display:flex; flex-wrap:wrap; gap:6px; }
@@ -42,9 +46,9 @@ input, textarea { font-size:16px !important; } /* stops iPhone zoom on focus */
 .st-key-report_tabs [role="radiogroup"] label {
   margin:0; min-height:44px; padding:8px 16px; align-items:center; justify-content:center;
   background:var(--surface); border:1px solid var(--line); border-radius:var(--r-ctl); cursor:pointer; }
-.st-key-admin_nav label[data-baseweb="radio"] > div:first-child,
-.st-key-login_switch label[data-baseweb="radio"] > div:first-child,
-.st-key-report_tabs label[data-baseweb="radio"] > div:first-child { display:none; }
+.st-key-admin_nav [role="radiogroup"] label div:not(:has([data-testid="stMarkdownContainer"], input)):not([data-testid="stMarkdownContainer"]):not([data-testid="stMarkdownContainer"] *),
+.st-key-login_switch [role="radiogroup"] label div:not(:has([data-testid="stMarkdownContainer"], input)):not([data-testid="stMarkdownContainer"]):not([data-testid="stMarkdownContainer"] *),
+.st-key-report_tabs [role="radiogroup"] label div:not(:has([data-testid="stMarkdownContainer"], input)):not([data-testid="stMarkdownContainer"]):not([data-testid="stMarkdownContainer"] *) { display:none; }
 .st-key-admin_nav label:has(input:checked), .st-key-login_switch label:has(input:checked),
 .st-key-report_tabs label:has(input:checked) { background:var(--accent); border-color:var(--accent); }
 .st-key-admin_nav label:has(input:checked) *, .st-key-login_switch label:has(input:checked) *,
@@ -201,6 +205,10 @@ if len(ADMIN_PASSWORD) < 12 or ADMIN_PASSWORD in {"REPLACE_WITH_A_LONG_RANDOM_PA
 try:
     db = connect_db(DATABASE_PATH, DATABASE_URL)
     config = db.config()
+    # An existing database still holds the old default office name: rename it once.
+    if config["company"].strip().lower() == "neel office":
+        db.save_settings("Bright Office", config["shift_start"])
+        config = db.config()
 except Exception as exc:
     logging.error("Attendance database startup failed (%s)", type(exc).__name__)
     brand("Database setup")
