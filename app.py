@@ -1,4 +1,4 @@
-"""Neel Attendance Pro. Start with: streamlit run app.py"""
+"""Bright Attendance Pro. Start with: streamlit run app.py"""
 import logging
 import os
 from datetime import date, datetime, time, timedelta
@@ -9,7 +9,7 @@ import streamlit as st
 from core import (AppError, DB, IST, csv_bytes, fmt_datetime, fmt_time,
                   local_day, local_dt, normalize_id, now_ts, work_hours)
 
-st.set_page_config(page_title="Neel Attendance", page_icon="🕒",
+st.set_page_config(page_title="Bright Attendance", page_icon="🕒",
                    layout="wide", initial_sidebar_state="collapsed")
 
 STYLE = """
@@ -56,10 +56,10 @@ input, textarea { font-size:16px !important; } /* stops iPhone zoom on focus */
 .st-key-punch_actions button p { font-size:18px; }
 
 /* Brand */
-.neel-brand { display:flex; align-items:center; gap:12px; color:var(--ink); min-width:0; }
-.neel-brand .logo { width:44px; height:44px; border-radius:12px; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:800; font-size:21px; flex:none; }
-.neel-brand b { display:block; font-size:19px; line-height:1.2; letter-spacing:-.02em; }
-.neel-brand small { display:block; color:var(--muted); font-size:13px; margin-top:2px; overflow-wrap:anywhere; }
+.bright-brand { display:flex; align-items:center; gap:12px; color:var(--ink); min-width:0; }
+.bright-brand .logo { width:44px; height:44px; border-radius:12px; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:800; font-size:21px; flex:none; }
+.bright-brand b { display:block; font-size:19px; line-height:1.2; letter-spacing:-.02em; }
+.bright-brand small { display:block; color:var(--muted); font-size:13px; margin-top:2px; overflow-wrap:anywhere; }
 
 /* Banner. Titles are divs, so Streamlit adds no heading link icons. */
 .hero { background:var(--accent-dark); color:#fff; border-radius:18px; padding:28px; }
@@ -181,7 +181,7 @@ def initials(name):
 
 
 def brand(subtitle="Employee attendance"):
-    html_block(f'<div class="neel-brand"><div class="logo">N</div><div><b>Neel Attendance</b><small>{h(subtitle)}</small></div></div>')
+    html_block(f'<div class="bright-brand"><div class="logo">B</div><div><b>Bright Attendance</b><small>{h(subtitle)}</small></div></div>')
 
 
 def empty(title, message):

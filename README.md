@@ -1,4 +1,4 @@
-# Neel Attendance — Professional edition
+# Bright Attendance — Professional edition
 
 A mobile-responsive attendance-only Streamlit app for office staff. No payroll, salary menus, GPS, camera, or microphone access. The deployment ZIP contains only application files and setup instructions, no sample records or test screens.
 

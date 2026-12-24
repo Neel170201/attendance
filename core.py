@@ -172,10 +172,12 @@ class DB:
             cols = self.columns(con, "settings")
             if "payable_days" in cols:
                 self.query(con, """INSERT INTO settings(id,company,shift_start,full_hours,half_hours,payable_days)
-                            VALUES(1,'Neel Office','09:30',8,4,26) ON CONFLICT(id) DO NOTHING""")
+                            VALUES(1,'Bright Office','09:30',8,4,26) ON CONFLICT(id) DO NOTHING""")
             else:
                 self.query(con, """INSERT INTO settings(id,company,shift_start)
-                            VALUES(1,'Neel Office','09:30') ON CONFLICT(id) DO NOTHING""")
+                            VALUES(1,'Bright Office','09:30') ON CONFLICT(id) DO NOTHING""")
+            # Rename the old default office name already saved in an existing database.
+            self.query(con, "UPDATE settings SET company='Bright Office' WHERE company='Neel Office'")
 
     def config(self):
         with self.tx() as con:
