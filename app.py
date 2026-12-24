@@ -15,97 +15,130 @@ st.set_page_config(page_title="Neel Attendance", page_icon="🕒",
 STYLE = """
 <style>
 :root {
- --ink:#172b40; --muted:#607086; --accent:#176b66; --line:#e0e7ed;
- --bg:#f4f7fa; --white:#fff; --teal-weak:#e7f3ef; --orange:#9b5d16;
+ --ink:#14293d; --muted:#56687d; --accent:#176b66; --accent-dark:#10504d; --line:#dbe4ea;
+ --bg:#f3f6f8; --surface:#fff; --soft:#f2f6f8;
+ --green:#1f7a4d; --green-bg:#e2f3ea; --blue:#2855a6; --blue-bg:#e6eefc;
+ --amber:#8c5310; --amber-bg:#fdf0da; --gray:#56687d; --gray-bg:#ecf0f4;
+ --r-card:14px; --r-ctl:10px; --gap:12px;
 }
 [data-testid="stAppViewContainer"],[data-testid="stMain"] { background:var(--bg); }
-.block-container { max-width:1320px; padding:2rem 2rem 3rem; }
-[data-testid="stHeader"] { background:rgba(244,247,250,.94); }
-[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3 { letter-spacing:-.035em;color:var(--ink); }
-[data-testid="stForm"], [data-testid="stVerticalBlockBorderWrapper"] { border-color:var(--line)!important; border-radius:16px!important; }
-[data-testid="stForm"] { background:white; padding:1.35rem!important; }
+/* Top padding clears Streamlit's fixed header, so the brand is never hidden under it. */
+[data-testid="stMainBlockContainer"], .block-container { max-width:1180px; padding:4.5rem 2rem 3rem; }
+[data-testid="stHeader"] { background:var(--bg); }
+[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3 { letter-spacing:-.02em; color:var(--ink); }
+
+/* Controls: one height, one radius */
+[data-testid="stForm"] { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:1.25rem; }
 [data-testid="stButton"] button,[data-testid="stFormSubmitButton"] button,[data-testid="stDownloadButton"] button {
-  min-height:44px; border-radius:10px!important; font-weight:650; white-space:normal; }
-[data-testid="stButton"] button:focus-visible,[data-testid="stFormSubmitButton"] button:focus-visible {outline:3px solid #93cec3;outline-offset:2px}
-[data-testid="stTextInput"] input,[data-testid="stTextArea"] textarea {font-size:16px;}
-[data-testid="stDataFrame"] {border-radius:12px;overflow:hidden;border:1px solid var(--line);}
-.st-key-admin_nav [data-testid="stRadio"] [role="radiogroup"] {display:flex;flex-wrap:wrap;gap:.45rem;}
-.st-key-admin_nav [data-testid="stRadio"] label {background:white;border:1px solid var(--line);padding:7px 12px;border-radius:9px;min-height:42px;align-items:center;}
-.st-key-admin_nav [data-testid="stRadio"] label:has(input:checked) {background:var(--teal-weak);border-color:#9ccac2;font-weight:750;}
-.st-key-punch_actions [data-testid="stButton"] button {min-height:62px;font-size:18px;}
-.st-key-login_panel [data-testid="stRadio"] [role="radiogroup"] {flex-wrap:wrap;gap:8px;}
-.neel-brand {display:flex;align-items:center;gap:12px;margin:0 0 .6rem;color:var(--ink);}
-.neel-brand .logo {width:46px;height:46px;border-radius:13px;background:#176b66;display:grid;place-items:center;color:white;font-weight:800;font-size:23px;flex:none;letter-spacing:-.05em;}
-.neel-brand b {font-size:20px;letter-spacing:-.04em;display:block;line-height:1.15;}
-.neel-brand small {display:block;color:var(--muted);font-size:13px;margin-top:4px;}
-.brand-pill {display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:#235b51;background:#e6f3ed;padding:7px 10px;border-radius:999px;}
-.hero {background:linear-gradient(135deg,#164b4e 0%,#176b66 63%,#297e73 100%);color:#fff;border-radius:20px;padding:30px;position:relative;overflow:hidden;}
-.hero:after {content:"";position:absolute;right:-90px;bottom:-135px;width:330px;height:330px;border:35px solid #ffffff0b;border-radius:50%;pointer-events:none}
-.hero .eyebrow {font-size:13px;font-weight:650;color:#bfe7db;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
-.hero h2 {color:white!important;font-size:clamp(1.65rem,3.0vw,2.25rem)!important;line-height:1.12;margin:0 0 10px;letter-spacing:-.035em;}
-.hero p {color:#e6f2f0!important;font-size:15px;line-height:1.65;margin:0;max-width:560px}
-.hero .hero-date {font-size:14px;font-weight:650;display:inline-block;margin-top:20px;padding:8px 11px;border:1px solid #ffffff44;background:#ffffff12;border-radius:8px;color:#fff;}
-.welcome-card {background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;gap:14px;align-items:center;}
-.welcome-card .avatar,.person-card .avatar {width:49px;height:49px;flex:none;border-radius:13px;background:#e4f0ef;color:#176b66;display:grid;place-items:center;font-size:19px;font-weight:800;}
-.welcome-card h2 {margin:0;font-size:clamp(1.25rem,2.6vw,1.7rem)!important;line-height:1.25;overflow-wrap:anywhere;}
-.welcome-card p {margin:4px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere;}
-.status-pill {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.5;}
-.status-pill.green {background:#e1f3e9;color:#227349;}
-.status-pill.blue {background:#e7eefc;color:#2955a1;}
-.status-pill.gray {background:#edf0f4;color:#596b80;}
-.status-pill.amber {background:#fff1dd;color:var(--orange);}
-.status-pill:before {content:"";width:7px;height:7px;background:currentColor;border-radius:50%;display:block}
-.stat-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;}
-.stat-grid.three {grid-template-columns:repeat(3,minmax(0,1fr));}
-.stat {background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px 18px;min-width:0;box-shadow:0 2px 10px #283b4d05;}
-.stat .key {font-size:13px;font-weight:620;color:var(--muted);margin-bottom:9px;overflow-wrap:anywhere;}
-.stat .value {font-size:clamp(1.35rem,2.55vw,2rem);color:var(--ink);font-weight:780;letter-spacing:-.045em;line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.stat .sub {font-size:12px;color:var(--muted);margin-top:8px;}
-.stat.teal {border-top:3px solid #268878}.stat.blue {border-top:3px solid #6d91cb}.stat.amber {border-top:3px solid #dfa74d}.stat.gray {border-top:3px solid #a0afbd;}
-.employee-status {display:flex;align-items:center;justify-content:space-between;gap:12px;background:white;border:1px solid var(--line);padding:15px 17px;border-radius:13px;margin-top:.1rem;}
-.employee-status strong {font-size:15px;display:block;} .employee-status small {font-size:13px;color:var(--muted);display:block;margin-top:4px;}
-.distribution {background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;}
-.distribution .bar {display:flex;overflow:hidden;border-radius:999px;height:12px;background:#edf0f4;margin:12px 0;}
-.distribution .segment {height:100%;}
-.distribution .legend {display:flex;flex-wrap:wrap;gap:8px 19px;color:var(--muted);font-size:13px;}
-.distribution .legend b {color:var(--ink);}
-.distribution .legend span {display:flex;align-items:center;gap:6px;}
-.distribution i {display:block;width:9px;height:9px;border-radius:3px;}
-.people-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
-.person-card {background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0;}
-.person-head {display:flex;align-items:center;gap:10px;margin-bottom:12px;}
-.person-head .avatar {height:37px;width:37px;font-size:14px;border-radius:10px;}
-.person-head .name {font-size:15px;font-weight:730;color:var(--ink);overflow-wrap:anywhere;}
-.person-head .person-id {font-size:12px;color:var(--muted);margin-top:2px;}
-.person-status {display:flex;flex-wrap:wrap;gap:5px;margin-bottom:13px;}
-.person-times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:12px 10px;background:#f5f8fa;border-radius:9px}
-.person-times span {display:block;font-size:12px;color:var(--muted);margin-bottom:5px;}
-.person-times b {font-size:14px;color:var(--ink);display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
-.person-hours {display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);margin-top:12px;}
-.person-hours b {color:var(--ink);font-weight:700;}
-.history-list {display:grid;gap:9px;}
-.history-row {display:grid;grid-template-columns:1fr 1fr 1fr auto;align-items:center;gap:10px;background:white;border:1px solid var(--line);border-radius:11px;padding:13px 16px;}
-.history-row b {display:block;font-size:14px;color:var(--ink);line-height:1.4}.history-row small {display:block;font-size:12px;color:var(--muted);margin-bottom:3px;}
-.history-row .status-pill {justify-self:end;}
-.nice-empty {text-align:center;border:1px dashed #cfdbe4;border-radius:16px;background:#fbfdfe;color:var(--muted);padding:28px 18px;}
-.nice-empty b {display:block;color:var(--ink);font-size:17px;margin-bottom:6px;}
-.feature-list {display:grid;gap:13px;margin-top:18px;}
-.feature {background:white;border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;gap:11px;align-items:center;color:var(--ink);}
-.feature-mark {width:35px;height:35px;border-radius:10px;background:#e5f0ee;color:var(--accent);display:grid;place-items:center;font-weight:800;flex:none}
-.feature b {font-size:14px;display:block}.feature small {color:var(--muted);font-size:13px;display:block;margin-top:3px;}
-.help-line {font-size:13px;color:var(--muted);line-height:1.6;}
-@media (max-width:1040px) {.people-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.stat-grid.three{grid-template-columns:repeat(3,minmax(0,1fr));}}
-@media (max-width:650px) {
- .block-container {padding:1.05rem .85rem 2rem;}
- [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] {flex-wrap:wrap!important;gap:.75rem!important;}
- [data-testid="stMainBlockContainer"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {flex:1 1 100%!important;min-width:0!important;width:100%!important;}
- .feature-list{display:none;} .hero{padding:21px 18px;border-radius:15px}.hero .eyebrow{margin-bottom:8px}.hero .hero-date{margin-top:14px}
- .stat-grid,.stat-grid.three{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
- .stat-grid.three .stat:last-child{grid-column:1/-1;}.stat{padding:13px 12px;}.stat .key{font-size:12px;}.stat .value{font-size:1.4rem}
- .people-grid{grid-template-columns:repeat(1,minmax(0,1fr));gap:9px;}.welcome-card{padding:15px;}.history-row{grid-template-columns:1fr 1fr;gap:12px;padding:13px;}
- .history-row .status-pill{justify-self:start}.st-key-admin_nav [data-testid="stRadio"] label{padding:6px 9px;font-size:13px;}
- .st-key-punch_actions [data-testid="stButton"] button{min-height:57px;}
- [data-testid="stForm"]{padding:1rem!important;}
+  min-height:46px; border-radius:var(--r-ctl); font-weight:600; white-space:normal; }
+button:focus-visible { outline:3px solid #7cc3b6 !important; outline-offset:2px; }
+input, textarea { font-size:16px !important; } /* stops iPhone zoom on focus */
+[data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:var(--r-ctl); overflow:hidden; background:var(--surface); }
+
+/* Segmented menus */
+.st-key-admin_nav [role="radiogroup"], .st-key-login_switch [role="radiogroup"],
+.st-key-report_tabs [role="radiogroup"] { display:flex; flex-wrap:wrap; gap:6px; }
+.st-key-admin_nav [role="radiogroup"] label, .st-key-login_switch [role="radiogroup"] label,
+.st-key-report_tabs [role="radiogroup"] label {
+  margin:0; min-height:44px; padding:8px 16px; align-items:center; justify-content:center;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--r-ctl); cursor:pointer; }
+.st-key-admin_nav label[data-baseweb="radio"] > div:first-child,
+.st-key-login_switch label[data-baseweb="radio"] > div:first-child,
+.st-key-report_tabs label[data-baseweb="radio"] > div:first-child { display:none; }
+.st-key-admin_nav label:has(input:checked), .st-key-login_switch label:has(input:checked),
+.st-key-report_tabs label:has(input:checked) { background:var(--accent); border-color:var(--accent); }
+.st-key-admin_nav label:has(input:checked) *, .st-key-login_switch label:has(input:checked) *,
+.st-key-report_tabs label:has(input:checked) * { color:#fff !important; font-weight:600; }
+.st-key-admin_nav label:has(input:focus-visible), .st-key-login_switch label:has(input:focus-visible),
+.st-key-report_tabs label:has(input:focus-visible) { outline:3px solid #7cc3b6; outline-offset:2px; }
+.st-key-login_switch [role="radiogroup"] label { flex:1 1 0; }
+.st-key-punch_actions button { min-height:64px !important; }
+.st-key-punch_actions button p { font-size:18px; }
+
+/* Brand */
+.neel-brand { display:flex; align-items:center; gap:12px; color:var(--ink); min-width:0; }
+.neel-brand .logo { width:44px; height:44px; border-radius:12px; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:800; font-size:21px; flex:none; }
+.neel-brand b { display:block; font-size:19px; line-height:1.2; letter-spacing:-.02em; }
+.neel-brand small { display:block; color:var(--muted); font-size:13px; margin-top:2px; overflow-wrap:anywhere; }
+
+/* Banner. Titles are divs, so Streamlit adds no heading link icons. */
+.hero { background:var(--accent-dark); color:#fff; border-radius:18px; padding:28px; }
+.hero .title { font-size:clamp(1.5rem,3vw,2.1rem); font-weight:750; line-height:1.15; letter-spacing:-.025em; }
+.hero p { color:#d9ecea; font-size:15px; line-height:1.6; margin:10px 0 0; max-width:52ch; }
+.hero .hero-date { display:inline-block; margin-top:18px; padding:7px 12px; border-radius:8px; background:#ffffff1a; font-size:14px; font-weight:600; }
+.feature-list { margin-top:var(--gap); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:4px 18px; }
+.feature { padding:12px 0; border-top:1px solid var(--line); color:var(--ink); }
+.feature:first-child { border-top:0; }
+.feature b { display:block; font-size:14px; } .feature small { display:block; color:var(--muted); font-size:13px; margin-top:2px; }
+
+/* Cards */
+.avatar { width:48px; height:48px; flex:none; border-radius:12px; background:#e2f0ee; color:var(--accent); display:grid; place-items:center; font-weight:800; font-size:17px; }
+.welcome-card { display:flex; align-items:center; gap:14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:18px; min-width:0; }
+.welcome-card > div:last-child { min-width:0; }
+.welcome-card .title { font-size:clamp(1.2rem,2.6vw,1.6rem); font-weight:750; line-height:1.25; color:var(--ink); overflow-wrap:anywhere; }
+.welcome-card p { margin:3px 0 0; color:var(--muted); font-size:14px; overflow-wrap:anywhere; }
+.employee-status { display:flex; align-items:center; justify-content:space-between; gap:var(--gap); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:14px 18px; color:var(--ink); }
+.employee-status strong { display:block; font-size:15px; } .employee-status small { display:block; color:var(--muted); font-size:13px; margin-top:3px; }
+.status-pill { display:inline-flex; align-items:center; gap:6px; flex:none; white-space:nowrap; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; line-height:1.4; }
+.status-pill:before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.status-pill.green { background:var(--green-bg); color:var(--green); }
+.status-pill.blue { background:var(--blue-bg); color:var(--blue); }
+.status-pill.gray { background:var(--gray-bg); color:var(--gray); }
+.status-pill.amber { background:var(--amber-bg); color:var(--amber); }
+
+.stat-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--gap); }
+.stat-grid.three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.stat { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:16px; min-width:0; }
+.stat .key { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:var(--muted); }
+.stat .key:before { content:""; width:8px; height:8px; flex:none; border-radius:2px; background:#9aa9b8; }
+.stat.green .key:before { background:var(--green); } .stat.blue .key:before { background:var(--blue); } .stat.amber .key:before { background:#d69a36; }
+.stat .value { margin-top:8px; font-size:clamp(1.4rem,2.4vw,1.85rem); font-weight:750; line-height:1.15; color:var(--ink); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.stat .sub { margin-top:4px; font-size:12px; color:var(--muted); }
+
+.distribution { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:16px; color:var(--ink); }
+.distribution .bar { display:flex; height:10px; overflow:hidden; border-radius:999px; background:var(--gray-bg); margin:12px 0; }
+.distribution .legend { display:flex; flex-wrap:wrap; gap:8px 20px; color:var(--muted); font-size:13px; }
+.distribution .legend span { display:flex; align-items:center; gap:6px; } .distribution .legend b { color:var(--ink); }
+.distribution i { width:9px; height:9px; border-radius:2px; }
+
+.people-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); gap:var(--gap); }
+.person-card { display:flex; flex-direction:column; gap:12px; min-width:0; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:16px; }
+.person-head { display:flex; align-items:center; gap:10px; }
+.person-head > div:last-child { min-width:0; }
+.person-head .avatar { width:40px; height:40px; font-size:14px; border-radius:10px; }
+.person-head .name { font-size:15px; font-weight:700; color:var(--ink); overflow-wrap:anywhere; }
+.person-head .person-id { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+.person-status { display:flex; flex-wrap:wrap; gap:6px; }
+.person-times { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:auto; padding:11px 12px; background:var(--soft); border-radius:var(--r-ctl); }
+.person-times span { display:block; font-size:12px; color:var(--muted); }
+.person-times b { display:block; font-size:14px; color:var(--ink); font-variant-numeric:tabular-nums; }
+.person-hours { display:flex; justify-content:space-between; gap:8px; font-size:13px; color:var(--muted); } .person-hours b { color:var(--ink); }
+
+.history-list { display:grid; gap:8px; }
+/* Fixed last column keeps every row's columns lined up. */
+.history-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 110px; align-items:center; gap:var(--gap); background:var(--surface); border:1px solid var(--line); border-radius:var(--r-card); padding:12px 16px; }
+.history-row small { display:block; font-size:12px; color:var(--muted); }
+.history-row b { display:block; font-size:14px; color:var(--ink); font-variant-numeric:tabular-nums; }
+.history-row .status-pill { justify-self:end; }
+.nice-empty { text-align:center; border:1px dashed #c5d3dd; border-radius:var(--r-card); background:var(--surface); color:var(--muted); padding:28px 18px; }
+.nice-empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
+
+@media (max-width:900px) { .stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:640px) {
+ [data-testid="stMainBlockContainer"], .block-container { padding:4rem .85rem 2rem; }
+ [data-testid="stHorizontalBlock"] { flex-wrap:wrap !important; gap:.75rem !important; }
+ [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { flex:1 1 100% !important; width:100% !important; min-width:0 !important; }
+ .st-key-quick_actions [data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; }
+ .st-key-quick_actions [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] { flex:1 1 0 !important; width:auto !important; }
+ .feature-list, .hero p { display:none; }
+ .hero { padding:18px; border-radius:var(--r-card); } .hero .hero-date { margin-top:10px; }
+ .stat-grid, .stat-grid.three { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .stat-grid.three .stat:last-child { grid-column:1/-1; }
+ .stat { padding:12px; }
+ .welcome-card { padding:14px; }
+ .history-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .history-row .status-pill { justify-self:start; }
+ .st-key-admin_nav [role="radiogroup"] label, .st-key-report_tabs [role="radiogroup"] label { flex:1 1 40%; padding:8px 10px; }
 }
 </style>
 """
@@ -155,9 +188,9 @@ def empty(title, message):
     html_block(f'<div class="nice-empty"><b>{h(title)}</b>{h(message)}</div>')
 
 
-def hero(title, subtitle, eyebrow, show_date=True):
-    date_label = f'<span class="hero-date">{h(date.fromisoformat(local_day()).strftime("%A, %d %B %Y"))} · IST</span>' if show_date else ""
-    html_block(f'<section class="hero"><div class="eyebrow">{h(eyebrow)}</div><h2>{h(title)}</h2><p>{h(subtitle)}</p>{date_label}</section>')
+def hero(title, subtitle):
+    today = date.fromisoformat(local_day()).strftime("%A, %d %B %Y")
+    html_block(f'<section class="hero"><div class="title">{h(title)}</div><p>{h(subtitle)}</p><span class="hero-date">{h(today)} (IST)</span></section>')
 
 
 if len(ADMIN_PASSWORD) < 12 or ADMIN_PASSWORD in {"REPLACE_WITH_A_LONG_RANDOM_PASSWORD", "YOUR_OWN_STRONG_RANDOM_PASSWORD"}:
@@ -185,6 +218,11 @@ def work_duration(record):
     if not record or record["punch_out"] is None:
         return "—"
     return human_hours(record["punch_out"] - record["punch_in"])
+
+
+def reset_forms():
+    # A new nonce gives forms fresh widgets after a successful save only.
+    st.session_state["_nonce"] = st.session_state.get("_nonce", 0) + 1
 
 
 def flash(message):
@@ -236,13 +274,14 @@ def pill(text, style):
 def render_login():
     brand(config["company"])
     show_flash()
-    left, right = st.columns([1.15,1], gap="large")
+    left, right = st.columns([1.15,1], gap="large", vertical_alignment="center")
     with left:
-        hero("Your workday, recorded accurately.", "Sign in to mark your arrival and departure. Your office attendance stays in one place.", "OFFICE ATTENDANCE")
-        html_block('<div class="feature-list"><div class="feature"><div class="feature-mark">✓</div><div><b>Simple daily attendance</b><small>One punch in and one punch out.</small></div></div><div class="feature"><div class="feature-mark">↻</div><div><b>Automatic server time</b><small>Consistent India Standard Time.</small></div></div><div class="feature"><div class="feature-mark">●</div><div><b>Personal access</b><small>Individual employee ID and PIN.</small></div></div></div>')
+        hero("Your workday, recorded accurately.", "Sign in to mark your arrival and departure.")
+        html_block('<div class="feature-list"><div class="feature"><b>Simple daily attendance</b><small>One punch in and one punch out.</small></div><div class="feature"><b>Automatic server time</b><small>Recorded in India Standard Time.</small></div><div class="feature"><b>Personal access</b><small>Your own employee ID and PIN.</small></div></div>')
     with right:
         with st.container(key="login_panel"):
-            mode = st.radio("Sign in as", ["Employee", "Owner / Admin"], horizontal=True, key="login_role")
+            with st.container(key="login_switch"):
+                mode = st.radio("Sign in as", ["Employee", "Owner / Admin"], horizontal=True, key="login_role", label_visibility="collapsed")
             if mode == "Employee":
                 with st.form("employee_login", clear_on_submit=True):
                     st.subheader("Employee sign in")
@@ -292,7 +331,7 @@ def history_cards(records):
         out_text = fmt_time(end) if end is not None else "—"
         if end is not None and local_day(end) != r["day"]:
             out_text += " · " + local_dt(end).strftime("%d %b")
-        status = pill(work_duration(r),"green") if end is not None else pill("Open shift","amber")
+        status = pill(work_duration(r),"green") if end is not None else pill("Open shift","blue")
         html.append(f'<div class="history-row"><div><small>Date</small><b>{h(date_label)}</b></div><div><small>Punch in</small><b>{h(fmt_time(r["punch_in"]))}</b></div><div><small>Punch out</small><b>{h(out_text)}</b></div>{status}</div>')
     html_block(f'<div class="history-list">{"".join(html)}</div>')
 
@@ -304,15 +343,15 @@ def render_employee():
         logout("Employee account is inactive. Contact your office.")
     brand(config["company"])
     show_flash()
-    html_block(f'<div class="welcome-card"><div class="avatar">{h(initials(employee["name"]))}</div><div><h2>Welcome, {h(employee["name"])}</h2><p>{h(employee["id"])} · {h(employee["role"] or "Employee")}</p></div></div>')
+    html_block(f'<div class="welcome-card"><div class="avatar">{h(initials(employee["name"]))}</div><div><div class="title">Welcome, {h(employee["name"])}</div><p>{h(employee["id"])} · {h(employee["role"] or "Employee")}</p></div></div>')
     now = now_ts()
     current_day = local_day(now)
     open_record, today_record = db.employee_status(eid, now)
     record = open_record or today_record
     if open_record:
-        status, kind, explanation = "Checked in", "green", "Remember to punch out when you leave."
+        status, kind, explanation = "Checked in", "blue", "Remember to punch out when you leave."
     elif today_record:
-        status, kind, explanation = "Completed", "blue", "Today's attendance has been recorded."
+        status, kind, explanation = "Completed", "green", "Today's attendance has been recorded."
     else:
         status, kind, explanation = "Not checked in", "gray", "Tap Punch In when you arrive at work."
     direction = date.fromisoformat(record["day"] if record else current_day).strftime("%A, %d %B %Y")
@@ -323,8 +362,8 @@ def render_employee():
     elif open_record and open_record["day"] != current_day:
         st.warning(f"Your shift from {open_record['day']} is still open. Punch out or ask admin to correct its time.")
     kpis([
-        ("Punch in",fmt_time(record["punch_in"]) if record else "—","India Standard Time","teal"),
-        ("Punch out",fmt_time(record["punch_out"]) if record else "—","India Standard Time","blue"),
+        ("Punch in",fmt_time(record["punch_in"]) if record else "—","India Standard Time","gray"),
+        ("Punch out",fmt_time(record["punch_out"]) if record else "—","India Standard Time","gray"),
         ("Worked time",work_duration(record) if record and record["punch_out"] is not None else human_hours(now-record["punch_in"]) if open_record else "—",
          "Completed shift" if record and record["punch_out"] is not None else "At last refresh" if open_record else "No shift recorded","gray"),
     ])
@@ -342,16 +381,17 @@ def render_employee():
 
     with st.container(key="punch_actions"):
         a,b = st.columns(2)
-        if a.button("Punch In", type="primary", width="stretch", disabled=bool(open_record or today_record)):
+        if a.button("Punch In", type="secondary" if open_record or today_record else "primary", width="stretch", disabled=bool(open_record or today_record)):
             punch("in")
         if b.button("Punch Out", type="primary" if open_record and not stale_open else "secondary", width="stretch", disabled=not open_record or stale_open):
             punch("out")
     st.caption(f"Server time at last refresh: {fmt_datetime(now)} IST. Punch timestamps are recorded on the server.")
-    a,b = st.columns(2)
-    if a.button("Refresh attendance", width="stretch"):
-        st.rerun()
-    if b.button("Sign out", width="stretch"):
-        logout()
+    with st.container(key="quick_actions"):
+        a,b = st.columns(2)
+        if a.button("Refresh", width="stretch"):
+            st.rerun()
+        if b.button("Sign out", width="stretch"):
+            logout()
     st.divider()
     st.subheader("Recent attendance")
     history = db.records(employee_id=eid, limit=15)
@@ -363,9 +403,13 @@ def render_employee():
 
 def month_picker(key):
     today = date.fromisoformat(local_day())
-    chosen = st.date_input("Report month (select any date in the month)", value=today.replace(day=1),
-                           max_value=today, key=key)
-    return chosen.strftime("%Y-%m")
+    months = []
+    year, month = today.year, today.month
+    for _ in range(120):
+        months.append(f"{year:04d}-{month:02d}")
+        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    return st.selectbox("Report month", months, key=key,
+                        format_func=lambda m: date.fromisoformat(m + "-01").strftime("%B %Y"))
 
 
 def attendance_status(record):
@@ -417,7 +461,7 @@ def person_cards(employees, records, filtered_ids):
             continue
         r = by_id.get(e["id"])
         status = attendance_status(r)
-        status_color = "green" if status=="Open shift" else "blue" if status=="Completed" else "gray"
+        status_color = "blue" if status=="Open shift" else "green" if status=="Completed" else "gray"
         badge = pill(status,status_color) + (pill("Late","amber") if r and late_arrival(r) else "")
         out_text = fmt_time(r["punch_out"]) if r else "—"
         if r and r["punch_out"] is not None and local_day(r["punch_out"]) != r["day"]:
@@ -442,17 +486,17 @@ def overview(employees):
     all_open = db.open_records()
     prior_open = [r for r in all_open if r["day"] < today]
 
-    hero("Today's attendance", "Track who has arrived, who is still working and who has completed their shift.", config["company"])
+    hero("Today's attendance", "See who has arrived, who is still working and who has finished.")
     kpis([("Active employees",len(active),"Current employee roster","gray"),
-          ("Checked in",checked,"Active staff today","teal"),
+          ("Checked in",checked,"Active staff today","green"),
           ("Open shifts",open_today,"Checked in today","blue"),
-          ("Not checked in",not_in,"Active staff today","amber")])
+          ("Not checked in",not_in,"Active staff today","gray")])
     if len(active):
         total = len(active)
-        bars = [("#268878",complete_today,"Completed"),("#628dc4",open_today,"Open"),("#ced6e0",not_in,"Not checked in")]
-        segments = "".join(f'<div class="segment" style="width:{value/total*100:.6f}%;background:{color}"></div>' for color,value,_ in bars)
+        bars = [("#1f7a4d",complete_today,"Completed"),("#3d6fc4",open_today,"Working"),("#c3cdd8",not_in,"Not checked in")]
+        segments = "".join(f'<div style="height:100%;width:{value/total*100:.6f}%;background:{color}"></div>' for color,value,_ in bars)
         legend = "".join(f'<span><i style="background:{color}"></i><b>{value}</b> {name}</span>' for color,value,name in bars)
-        html_block(f'<div class="distribution"><b>Attendance breakdown · active staff</b><div class="bar">{segments}</div><div class="legend">{legend}</div></div>')
+        html_block(f'<div class="distribution"><b>Active staff today</b><div class="bar">{segments}</div><div class="legend">{legend}</div></div>')
     if prior_open:
         st.warning(f"{len(prior_open)} prior-day shift(s) are still open. Review Attendance → Correct missed punch.")
         with st.expander("View prior-day open shifts"):
@@ -483,7 +527,7 @@ def employee_admin(employees):
     st.caption("Create individual sign-in credentials and manage who can mark attendance.")
     active_count = sum(bool(e["active"]) for e in employees)
     kpis([("All employees",len(employees),"Employee records","gray"),
-          ("Active",active_count,"Can mark attendance","teal"),
+          ("Active",active_count,"Can mark attendance","green"),
           ("Inactive",len(employees)-active_count,"Access disabled","amber")])
     left,right = st.columns([2,1])
     q = left.text_input("Search employees",placeholder="Name, ID or department",key="employee_search")
@@ -497,13 +541,14 @@ def employee_admin(employees):
         empty("No matching employees","Create an employee below or change the search.")
 
     st.markdown("### Add or edit employee")
-    options = ["+ Add new employee"] + [f"{e['id']} — {e['name']}" for e in employees]
-    choice = st.selectbox("Choose employee",options)
-    previous = next((e for e in employees if choice == f"{e['id']} — {e['name']}"),None)
+    by_id = {e["id"]: e for e in employees}
+    choice = st.selectbox("Choose employee", [""] + list(by_id), key="employee_choice",
+                          format_func=lambda k: f"{k} — {by_id[k]['name']}" if k else "+ Add new employee")
+    previous = by_id.get(choice)
     existing = previous is not None
     next_id = next((f"EMP{i:03}" for i in range(1,10000) if f"EMP{i:03}" not in {e["id"] for e in employees}),"")
     e = previous or {"id":next_id,"name":"","role":"","active":1}
-    with st.form("employee_form_"+(e["id"] or "new"),clear_on_submit=True):
+    with st.form(f"employee_form_{choice or 'new'}_{st.session_state.get('_nonce', 0)}"):
         a,b = st.columns(2)
         code = a.text_input("Employee ID",value=e["id"],disabled=existing,max_chars=30)
         name = b.text_input("Full name",value=e["name"],max_chars=120)
@@ -514,6 +559,7 @@ def employee_admin(employees):
     if save:
         try:
             db.save_employee(code,name,role,pin,active,existing)
+            reset_forms()
             flash("Employee saved successfully.")
         except Exception as exc:
             fail_ui(exc)
@@ -552,12 +598,12 @@ def correction_form(employees):
         st.info(f"Existing record: {fmt_datetime(previous['punch_in'])} — {fmt_datetime(previous['punch_out'])}")
     else:
         st.info("No punch recorded for this employee and date.")
-    key = f"correct_{eid}_{correction_date}"
+    key = f"correct_{eid}_{correction_date}_{st.session_state.get('_nonce', 0)}"
     with st.form(key):
         a,b=st.columns(2)
         incoming=a.time_input("Punch-in time (IST)",value=local_dt(previous["punch_in"]).time().replace(tzinfo=None) if previous else time.fromisoformat(config["shift_start"]),step=60)
         outgoing=b.time_input("Punch-out time (IST)",value=prev_out.time().replace(tzinfo=None) if prev_out else time(18,0),step=60)
-        has_out=st.checkbox("Save punch-out (completed shift)",value=bool(prev_out) if previous else True)
+        has_out=st.checkbox("Save punch-out (completed shift)",value=bool(prev_out) or correction_date < date.fromisoformat(local_day()))
         overnight=st.checkbox("Punch-out was on the next day",value=bool(prev_out and prev_out.date()>correction_date))
         reason=st.text_area("Correction reason (required)",max_chars=300,placeholder="Example: Employee forgot to punch out.")
         save=st.form_submit_button("Save attendance correction",type="primary",width="stretch")
@@ -566,6 +612,7 @@ def correction_form(employees):
         end=int(datetime.combine(correction_date+timedelta(days=int(overnight)),outgoing,IST).timestamp()) if has_out else None
         try:
             db.correct(eid,correction_date.isoformat(),start,end,reason)
+            reset_forms()
             flash("Attendance correction saved. Audit entry recorded.")
         except Exception as exc:
             fail_ui(exc)
@@ -573,7 +620,8 @@ def correction_form(employees):
 
 def reports(employees):
     st.subheader("Attendance reports")
-    view=st.radio("Report type",["Daily","Monthly records","Monthly summary","Correct missed punch"],horizontal=True,key="report_type")
+    with st.container(key="report_tabs"):
+        view=st.radio("Report type",["Daily","Monthly records","Monthly summary","Correct missed punch"],horizontal=True,key="report_type")
     if view=="Correct missed punch":
         correction_form(employees)
         return
@@ -630,10 +678,10 @@ def audit_log():
 
 
 def render_admin():
-    a,b=st.columns([4,1])
+    a,b=st.columns([4,1], vertical_alignment="center")
     with a:
-        brand(config["company"]+" · Owner workspace")
-    if b.button("Sign out / Employee screen",width="stretch"):
+        brand(config["company"]+" (owner)")
+    if b.button("Sign out",width="stretch"):
         logout()
     show_flash()
     with st.container(key="admin_nav"):
