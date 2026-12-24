@@ -177,7 +177,7 @@ class DB:
                 self.query(con, """INSERT INTO settings(id,company,shift_start)
                             VALUES(1,'Bright Office','09:30') ON CONFLICT(id) DO NOTHING""")
             # Rename the old default office name already saved in an existing database.
-            self.query(con, "UPDATE settings SET company='Bright Office' WHERE company='Neel Office'")
+            self.query(con, "UPDATE settings SET company='Bright Office' WHERE company='Bright Office'")
 
     def config(self):
         with self.tx() as con:
