@@ -5,6 +5,7 @@ import csv
 import hashlib
 import hmac
 import io
+import math
 import re
 import secrets
 import sqlite3
@@ -33,6 +34,9 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS audit (
         event_id TEXT PRIMARY KEY, happened_at BIGINT NOT NULL, category TEXT NOT NULL,
         employee_id TEXT NOT NULL, detail TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS offices (
+        name TEXT PRIMARY KEY, lat DOUBLE PRECISION NOT NULL, lon DOUBLE PRECISION NOT NULL
     )""",
 ]
 
@@ -111,7 +115,71 @@ def csv_bytes(rows: list[dict], headers: list[str]) -> bytes:
     return out.getvalue().encode("utf-8-sig")
 
 
+OFFICE_RADIUS_M = 200
+MAX_ACCURACY_M = 200
+LOCATION_VALID_SECONDS = 120
+
+
+def distance_m(lat1, lon1, lat2, lon2) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = (math.sin((p2 - p1) / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 2 * 6_371_000 * math.asin(min(1.0, math.sqrt(a)))
+
+
+def parse_coordinates(text: str) -> tuple[float, float]:
+    try:
+        lat, lon = (float(part) for part in text.strip().strip("()").split(","))
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError
+    except ValueError as exc:
+        raise AppError("Enter coordinates as latitude, longitude. Example: 21.170240, 72.831061") from exc
+    return lat, lon
+
+
+def check_location(offices, location, ts=None) -> str:
+    """Return a description of the matching office, or raise AppError. No offices means no restriction."""
+    if not offices:
+        return ""
+    ts = now_ts() if ts is None else ts
+    if not location or not 0 <= ts - location.get("at", 0) <= LOCATION_VALID_SECONDS:
+        raise AppError("Tap “Check my location” first.")
+    try:
+        lat, lon, accuracy = (float(location[k]) for k in ("lat", "lon", "accuracy"))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AppError("Location could not be read. Check it again.") from exc
+    if not 0 <= accuracy <= MAX_ACCURACY_M:
+        raise AppError(f"Location is not accurate enough (±{accuracy:.0f} m). Turn on GPS / precise location and check again.")
+    distance, name = min((distance_m(lat, lon, o["lat"], o["lon"]), o["name"]) for o in offices)
+    if not distance <= OFFICE_RADIUS_M:
+        raise AppError(f"You are {distance:.0f} m from {name}. Attendance is allowed within {OFFICE_RADIUS_M} m of an office.")
+    return f"{name} ({distance:.0f} m)"
+
+
 class DB:
+    def offices(self):
+        with self.tx() as con:
+            return self.rows(con, "SELECT name,lat,lon FROM offices ORDER BY name")
+
+    def save_office(self, name, coordinates):
+        name = name.strip()[:80]
+        if not name:
+            raise AppError("Enter a name for this office.")
+        lat, lon = parse_coordinates(coordinates)
+        with self.tx(True) as con:
+            self.query(con, """INSERT INTO offices(name,lat,lon) VALUES(?,?,?)
+                ON CONFLICT(name) DO UPDATE SET lat=excluded.lat, lon=excluded.lon""", (name, lat, lon))
+            self._audit(con, "office_saved", "", f"{name}: {lat:.6f}, {lon:.6f}")
+
+    def delete_office(self, name):
+        with self.tx(True) as con:
+            self.query(con, "DELETE FROM offices WHERE name=?", (name,))
+            self._audit(con, "office_removed", "", name)
+
+    def log_location(self, employee_id, detail):
+        with self.tx(True) as con:
+            self._audit(con, "punch_location", employee_id, detail)
+
     def __init__(self, path: str = "data/attendance.db", url: str = ""):
         self.path, self.url = path, url
         if not url:
@@ -177,7 +245,7 @@ class DB:
                 self.query(con, """INSERT INTO settings(id,company,shift_start)
                             VALUES(1,'Bright Office','09:30') ON CONFLICT(id) DO NOTHING""")
             # Rename the old default office name already saved in an existing database.
-            self.query(con, "UPDATE settings SET company='Bright Office' WHERE company='Bright Office'")
+            self.query(con, "UPDATE settings SET company='Bright Office' WHERE company='Neel Office'")
 
     def config(self):
         with self.tx() as con:

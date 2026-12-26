@@ -7,7 +7,7 @@ from html import escape
 import streamlit as st
 
 from core import (AppError, DB, IST, csv_bytes, fmt_datetime, fmt_time,
-                  local_day, local_dt, normalize_id, now_ts, work_hours)
+                  local_day, local_dt, normalize_id, now_ts, work_hours, check_location, OFFICE_RADIUS_M)
 
 st.set_page_config(page_title="Bright Attendance", page_icon="🕒",
                    layout="wide", initial_sidebar_state="collapsed")
@@ -243,8 +243,62 @@ def show_flash():
         st.success(st.session_state.pop("_flash"))
 
 
+LOCATION_JS = """
+export default function({ parentElement, setTriggerValue }) {
+  const button = parentElement.querySelector("button");
+  const note = parentElement.querySelector("p");
+  button.onclick = () => {
+    if (!navigator.geolocation) { note.textContent = "This browser cannot share location."; return; }
+    button.disabled = true;
+    note.textContent = "Checking your location…";
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        button.disabled = false; note.textContent = "";
+        setTriggerValue("location", { lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy });
+      },
+      (e) => {
+        button.disabled = false;
+        note.textContent = e.code === 1
+          ? "Location is blocked. Allow location for this site in your browser settings, then try again."
+          : "Could not get your location. Turn on GPS and try again.";
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  };
+}
+"""
+location_component = st.components.v2.component(
+    "office_location",
+    html='<button type="button">📍 Check my location</button><p role="status"></p>',
+    css="""button { width:100%; min-height:46px; border-radius:10px; border:1px solid #176b66; background:#fff;
+      color:#176b66; font:600 15px var(--st-font); cursor:pointer; }
+      button:disabled { opacity:.6; } p { margin:6px 0 0; font:13px var(--st-font); color:#56687d; }
+      p:empty { display:none; }""",
+    js=LOCATION_JS,
+)
+
+
+def read_location(key):
+    result = location_component(key=key, on_location_change=lambda: None)
+    if result.location:
+        st.session_state["location"] = {**result.location, "at": now_ts()}
+    return st.session_state.get("location")
+
+
+def location_gate(offices, key):
+    """Show the location button and status. True when attendance is allowed here."""
+    if not offices:
+        return True
+    location = read_location(key)
+    try:
+        st.success("Location verified: " + check_location(offices, location))
+        return True
+    except AppError as exc:
+        st.info(str(exc))
+        return False
+
+
 def logout(message="Signed out."):
-    for key in ("auth_role", "auth_employee", "auth_time", "shared_mode", "dashboard_section"):
+    for key in ("auth_role", "auth_employee", "auth_time", "shared_mode", "dashboard_section", "location"):
         st.session_state.pop(key, None)
     st.session_state["login_role"] = "Employee"
     flash(message)
@@ -290,7 +344,9 @@ def render_login():
         with st.container(key="login_panel"):
             with st.container(key="login_switch"):
                 mode = st.radio("Sign in as", ["Employee", "Owner / Admin"], horizontal=True, key="login_role", label_visibility="collapsed")
+            offices = db.offices()
             if mode == "Employee":
+                location_gate(offices, "login_location")
                 with st.form("employee_login", clear_on_submit=True):
                     st.subheader("Employee sign in")
                     st.caption("Use the credentials provided by your office.")
@@ -300,6 +356,7 @@ def render_login():
                     login = st.form_submit_button("Continue to attendance", type="primary", width="stretch")
                 if login:
                     try:
+                        check_location(offices, st.session_state.get("location"))
                         ok, reason = db.authenticate_employee(employee_id, pin)
                         if not ok:
                             st.error(reason)
@@ -328,7 +385,7 @@ def render_login():
                             st.rerun()
                     except Exception as exc:
                         fail_ui(exc)
-            st.caption("No location, camera or microphone permissions are required.")
+            st.caption(f"Employees must be within {OFFICE_RADIUS_M} m of an office. Location is checked only when you ask." if offices else "No location, camera or microphone permissions are required.")
 
 
 def history_cards(records):
@@ -378,7 +435,10 @@ def render_employee():
 
     def punch(kind):
         try:
+            place = check_location(offices, st.session_state.get("location"))
             stamp = db.punch(eid, kind)
+            if place:
+                db.log_location(eid, f"Punch {kind} at {place}")
             message = f"{employee['name']} • Punch {kind} recorded at {fmt_datetime(stamp)}."
             if st.session_state.get("shared_mode", True):
                 logout(message)
@@ -387,11 +447,13 @@ def render_employee():
         except Exception as exc:
             fail_ui(exc)
 
+    offices = db.offices()
+    allowed = location_gate(offices, "punch_location")
     with st.container(key="punch_actions"):
         a,b = st.columns(2)
-        if a.button("Punch In", type="secondary" if open_record or today_record else "primary", width="stretch", disabled=bool(open_record or today_record)):
+        if a.button("Punch In", type="secondary" if open_record or today_record else "primary", width="stretch", disabled=not allowed or bool(open_record or today_record)):
             punch("in")
-        if b.button("Punch Out", type="primary" if open_record and not stale_open else "secondary", width="stretch", disabled=not open_record or stale_open):
+        if b.button("Punch Out", type="primary" if open_record and not stale_open else "secondary", width="stretch", disabled=not allowed or not open_record or stale_open):
             punch("out")
     st.caption(f"Server time at last refresh: {fmt_datetime(now)} IST. Punch timestamps are recorded on the server.")
     with st.container(key="quick_actions"):
@@ -660,6 +722,37 @@ def reports(employees):
     st.caption("Hours are computed from actual completed punch times. Open shifts are excluded from total hours. Reports are in IST.")
 
 
+def office_locations():
+    st.subheader("Office locations")
+    offices = db.offices()
+    if offices:
+        st.caption(f"Employees can sign in and punch only within {OFFICE_RADIUS_M} m of any office below.")
+    else:
+        st.warning("No office added yet, so employees can punch from anywhere. Add an office to turn the restriction on.")
+    for office in offices:
+        a, b = st.columns([4, 1], vertical_alignment="center")
+        a.markdown(f"**{office['name']}**  \n{office['lat']:.6f}, {office['lon']:.6f}")
+        if b.button("Remove", key="remove_office_" + office["name"], width="stretch"):
+            db.delete_office(office["name"])
+            flash("Office removed.")
+    nonce = st.session_state.get("_nonce", 0)
+    coords_key = f"office_coords_{nonce}"
+    st.caption("Standing inside the office? Use this phone's location. Otherwise paste coordinates from Google Maps.")
+    result = location_component(key="office_device_location", on_location_change=lambda: None)
+    if result.location:
+        st.session_state[coords_key] = f"{result.location['lat']:.6f}, {result.location['lon']:.6f}"
+        st.caption(f"Location accuracy: ±{result.location['accuracy']:.0f} m")
+    name = st.text_input("Office name / branch", key=f"office_name_{nonce}", max_chars=80)
+    coordinates = st.text_input("Coordinates (latitude, longitude)", key=coords_key, placeholder="21.170240, 72.831061")
+    if st.button("Add office", type="primary", width="stretch"):
+        try:
+            db.save_office(name, coordinates)
+            reset_forms()
+            flash("Office saved.")
+        except Exception as exc:
+            fail_ui(exc)
+
+
 def office_settings():
     st.subheader("Office configuration")
     with st.form("office_settings"):
@@ -673,7 +766,7 @@ def office_settings():
             flash("Office settings saved.")
         except Exception as exc:
             fail_ui(exc)
-    st.info("GPS is disabled. Staff with valid credentials can punch from any location.")
+    office_locations()
 
 
 def audit_log():
