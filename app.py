@@ -7,7 +7,7 @@ from html import escape
 import streamlit as st
 
 from core import (AppError, DB, IST, csv_bytes, fmt_datetime, fmt_time,
-                  local_day, local_dt, normalize_id, now_ts, work_hours, check_location, OFFICE_RADIUS_M)
+                  local_day, local_dt, normalize_id, now_ts, work_hours, check_location)
 
 st.set_page_config(page_title="Bright Attendance", page_icon="🕒",
                    layout="wide", initial_sidebar_state="collapsed")
@@ -38,6 +38,9 @@ input, textarea { font-size:16px !important; } /* stops iPhone zoom on focus */
 /* Main buttons stay teal even if the theme file is old or missing */
 button[kind="primary"]:not(:disabled), button[kind="primaryFormSubmit"]:not(:disabled) {
   background:var(--accent) !important; border-color:var(--accent) !important; color:#fff !important; }
+
+/* Keep the screen steady (no grey fade) while it refreshes */
+[data-stale="true"] { opacity:1 !important; transition:none !important; }
 
 /* Segmented menus */
 .st-key-admin_nav [role="radiogroup"], .st-key-login_switch [role="radiogroup"],
@@ -284,21 +287,81 @@ def read_location(key):
     return st.session_state.get("location")
 
 
-def location_gate(offices, key):
-    """Show the location button and status. True when attendance is allowed here."""
-    if not offices:
-        return True
-    location = read_location(key)
-    try:
-        st.success("Location verified: " + check_location(offices, location))
-        return True
-    except AppError as exc:
-        st.info(str(exc))
-        return False
+PUNCH_JS = """
+export default function({ parentElement, data, setTriggerValue }) {
+  const buttons = [...parentElement.querySelectorAll("button")];
+  const note = parentElement.querySelector("p");
+  const enabled = { in: data.can_in, out: data.can_out };
+  const reset = () => buttons.forEach((b) => { b.disabled = !enabled[b.dataset.kind]; });
+  const options = { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 };
+  const good = (p) => p && Date.now() - p.timestamp < 30000 && p.coords.accuracy <= 100;
+  reset();
+
+  // If location is already allowed, start reading GPS now so the tap is instant.
+  // This never opens a permission prompt, and nothing is sent until a button is tapped.
+  let alive = true;
+  if (navigator.permissions && navigator.geolocation) {
+    navigator.permissions.query({ name: "geolocation" }).then((status) => {
+      if (alive && status.state === "granted" && parentElement.watchId == null && (data.can_in || data.can_out)) {
+        parentElement.watchId = navigator.geolocation.watchPosition(
+          (p) => { parentElement.fix = p; }, () => {}, options);
+      }
+    }).catch(() => {});
+  }
+
+  buttons.forEach((button) => {
+    button.onclick = () => {
+      if (!navigator.geolocation) { note.textContent = "This browser cannot share location."; return; }
+      const send = (p) => {
+        reset(); note.textContent = "Saving your punch…";
+        setTriggerValue("punch", { kind: button.dataset.kind, lat: p.coords.latitude,
+          lon: p.coords.longitude, accuracy: p.coords.accuracy });
+      };
+      buttons.forEach((b) => { b.disabled = true; });
+      if (good(parentElement.fix)) { send(parentElement.fix); return; }
+      note.textContent = "Verifying office location…";
+      // Finish as soon as a good reading arrives; after 8 seconds use the best one so far.
+      let best = null, done = false, watch = null, timer = null, limit = null;
+      const finish = (error) => {
+        if (done) return;
+        done = true;
+        navigator.geolocation.clearWatch(watch); clearTimeout(timer); clearTimeout(limit);
+        if (best) { send(best); return; }
+        reset();
+        note.textContent = error && error.code === 1
+          ? "Location is blocked. Allow location for this site in your browser settings, then tap again."
+          : "Could not get your location. Turn on GPS and tap again.";
+      };
+      watch = navigator.geolocation.watchPosition((p) => {
+        if (!best || p.coords.accuracy < best.coords.accuracy) best = p;
+        if (p.coords.accuracy <= 100) finish();
+      }, (e) => { if (e.code === 1) { best = null; finish(e); } }, options);
+      timer = setTimeout(() => { if (best) finish(); }, 8000);
+      limit = setTimeout(() => finish(), 30000);
+    };
+  });
+
+  return () => {
+    alive = false;
+    if (parentElement.watchId != null) navigator.geolocation.clearWatch(parentElement.watchId);
+    parentElement.watchId = null;
+  };
+}
+"""
+punch_component = st.components.v2.component(
+    "office_punch",
+    html='<div><button type="button" data-kind="in">Punch In</button><button type="button" data-kind="out">Punch Out</button></div><p role="status"></p>',
+    css="""div { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+      button { min-height:64px; border-radius:10px; border:1px solid #176b66; background:#176b66; color:#fff;
+      font:600 18px var(--st-font); cursor:pointer; }
+      button:disabled { background:#fff; border-color:#dbe4ea; color:#9aa9b8; cursor:not-allowed; }
+      p { margin:8px 0 0; font:14px var(--st-font); color:#56687d; } p:empty { display:none; }""",
+    js=PUNCH_JS,
+)
 
 
 def logout(message="Signed out."):
-    for key in ("auth_role", "auth_employee", "auth_time", "shared_mode", "dashboard_section", "location"):
+    for key in ("auth_role", "auth_employee", "auth_time", "shared_mode", "dashboard_section"):
         st.session_state.pop(key, None)
     st.session_state["login_role"] = "Employee"
     flash(message)
@@ -344,9 +407,7 @@ def render_login():
         with st.container(key="login_panel"):
             with st.container(key="login_switch"):
                 mode = st.radio("Sign in as", ["Employee", "Owner / Admin"], horizontal=True, key="login_role", label_visibility="collapsed")
-            offices = db.offices()
             if mode == "Employee":
-                location_gate(offices, "login_location")
                 with st.form("employee_login", clear_on_submit=True):
                     st.subheader("Employee sign in")
                     st.caption("Use the credentials provided by your office.")
@@ -356,7 +417,6 @@ def render_login():
                     login = st.form_submit_button("Continue to attendance", type="primary", width="stretch")
                 if login:
                     try:
-                        check_location(offices, st.session_state.get("location"))
                         ok, reason = db.authenticate_employee(employee_id, pin)
                         if not ok:
                             st.error(reason)
@@ -385,7 +445,7 @@ def render_login():
                             st.rerun()
                     except Exception as exc:
                         fail_ui(exc)
-            st.caption(f"Employees must be within {OFFICE_RADIUS_M} m of an office. Location is checked only when you ask." if offices else "No location, camera or microphone permissions are required.")
+            st.caption("Location is checked only when you punch in or out, if your office requires it.")
 
 
 def history_cards(records):
@@ -433,9 +493,9 @@ def render_employee():
          "Completed shift" if record and record["punch_out"] is not None else "At last refresh" if open_record else "No shift recorded","gray"),
     ])
 
-    def punch(kind):
+    def punch(kind, location=None):
         try:
-            place = check_location(offices, st.session_state.get("location"))
+            place = check_location(offices, location, radius=config["radius_m"])
             stamp = db.punch(eid, kind)
             if place:
                 db.log_location(eid, f"Punch {kind} at {place}")
@@ -448,13 +508,21 @@ def render_employee():
             fail_ui(exc)
 
     offices = db.offices()
-    allowed = location_gate(offices, "punch_location")
-    with st.container(key="punch_actions"):
-        a,b = st.columns(2)
-        if a.button("Punch In", type="secondary" if open_record or today_record else "primary", width="stretch", disabled=not allowed or bool(open_record or today_record)):
-            punch("in")
-        if b.button("Punch Out", type="primary" if open_record and not stale_open else "secondary", width="stretch", disabled=not allowed or not open_record or stale_open):
-            punch("out")
+    can_in = not (open_record or today_record)
+    can_out = bool(open_record) and not stale_open
+    st.caption(f"Office timing: {clock(config['shift_start'])} to {clock(config['shift_end'])}")
+    if offices:
+        result = punch_component(key="punch_location", data={"can_in": can_in, "can_out": can_out},
+                                 on_punch_change=lambda: None)
+        if result.punch:
+            punch(result.punch["kind"], {**result.punch, "at": now_ts()})
+    else:
+        with st.container(key="punch_actions"):
+            a,b = st.columns(2)
+            if a.button("Punch In", type="primary" if can_in else "secondary", width="stretch", disabled=not can_in):
+                punch("in")
+            if b.button("Punch Out", type="primary" if can_out else "secondary", width="stretch", disabled=not can_out):
+                punch("out")
     st.caption(f"Server time at last refresh: {fmt_datetime(now)} IST. Punch timestamps are recorded on the server.")
     with st.container(key="quick_actions"):
         a,b = st.columns(2)
@@ -486,6 +554,16 @@ def attendance_status(record):
     if record is None:
         return "Not checked in"
     return "Open shift" if record["punch_out"] is None else "Completed"
+
+
+def clock(value):
+    return time.fromisoformat(value).strftime("%I:%M %p")
+
+
+def left_early(r):
+    if not r or r["punch_out"] is None or local_day(r["punch_out"]) != r["day"]:
+        return False
+    return local_dt(r["punch_out"]).strftime("%H:%M") < config["shift_end"]
 
 
 def late_arrival(r):
@@ -532,7 +610,7 @@ def person_cards(employees, records, filtered_ids):
         r = by_id.get(e["id"])
         status = attendance_status(r)
         status_color = "blue" if status=="Open shift" else "green" if status=="Completed" else "gray"
-        badge = pill(status,status_color) + (pill("Late","amber") if r and late_arrival(r) else "")
+        badge = pill(status,status_color) + (pill("Late","amber") if r and late_arrival(r) else "") + (pill("Left early","amber") if left_early(r) else "")
         out_text = fmt_time(r["punch_out"]) if r else "—"
         if r and r["punch_out"] is not None and local_day(r["punch_out"]) != r["day"]:
             out_text += " · " + local_dt(r["punch_out"]).strftime("%d %b")
@@ -672,7 +750,7 @@ def correction_form(employees):
     with st.form(key):
         a,b=st.columns(2)
         incoming=a.time_input("Punch-in time (IST)",value=local_dt(previous["punch_in"]).time().replace(tzinfo=None) if previous else time.fromisoformat(config["shift_start"]),step=60)
-        outgoing=b.time_input("Punch-out time (IST)",value=prev_out.time().replace(tzinfo=None) if prev_out else time(18,0),step=60)
+        outgoing=b.time_input("Punch-out time (IST)",value=prev_out.time().replace(tzinfo=None) if prev_out else time.fromisoformat(config["shift_end"]),step=60)
         has_out=st.checkbox("Save punch-out (completed shift)",value=bool(prev_out) or correction_date < date.fromisoformat(local_day()))
         overnight=st.checkbox("Punch-out was on the next day",value=bool(prev_out and prev_out.date()>correction_date))
         reason=st.text_area("Correction reason (required)",max_chars=300,placeholder="Example: Employee forgot to punch out.")
@@ -726,7 +804,7 @@ def office_locations():
     st.subheader("Office locations")
     offices = db.offices()
     if offices:
-        st.caption(f"Employees can sign in and punch only within {OFFICE_RADIUS_M} m of any office below.")
+        st.caption(f"Employees can punch only within {config['radius_m']} m of any office below.")
     else:
         st.warning("No office added yet, so employees can punch from anywhere. Add an office to turn the restriction on.")
     for office in offices:
@@ -758,11 +836,13 @@ def office_settings():
     with st.form("office_settings"):
         company=st.text_input("Office name",value=config["company"],max_chars=120)
         shift=st.time_input("Office start time (IST)",value=time.fromisoformat(config["shift_start"]),step=60)
-        st.caption("An arrival after this clock minute is marked late. This does not change original punch timestamps.")
+        end=st.time_input("Office end time (IST)",value=time.fromisoformat(config["shift_end"]),step=60)
+        radius=st.number_input("Allowed distance from office (meters)",min_value=20,max_value=5000,value=config["radius_m"],step=10)
+        st.caption("Arriving after the start time is marked Late; leaving before the end time is marked Left early. Punching is never blocked by time.")
         save=st.form_submit_button("Save settings",type="primary",width="stretch")
     if save:
         try:
-            db.save_settings(company,shift.strftime("%H:%M"))
+            db.save_settings(company,shift.strftime("%H:%M"),end.strftime("%H:%M"),radius)
             flash("Office settings saved.")
         except Exception as exc:
             fail_ui(exc)

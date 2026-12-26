@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import io
 import math
+import queue
 import re
 import secrets
 import sqlite3
@@ -137,13 +138,13 @@ def parse_coordinates(text: str) -> tuple[float, float]:
     return lat, lon
 
 
-def check_location(offices, location, ts=None) -> str:
+def check_location(offices, location, ts=None, radius=OFFICE_RADIUS_M) -> str:
     """Return a description of the matching office, or raise AppError. No offices means no restriction."""
     if not offices:
         return ""
     ts = now_ts() if ts is None else ts
     if not location or not 0 <= ts - location.get("at", 0) <= LOCATION_VALID_SECONDS:
-        raise AppError("Tap “Check my location” first.")
+        raise AppError("Location was not received. Tap the button again.")
     try:
         lat, lon, accuracy = (float(location[k]) for k in ("lat", "lon", "accuracy"))
     except (KeyError, TypeError, ValueError) as exc:
@@ -151,8 +152,8 @@ def check_location(offices, location, ts=None) -> str:
     if not 0 <= accuracy <= MAX_ACCURACY_M:
         raise AppError(f"Location is not accurate enough (±{accuracy:.0f} m). Turn on GPS / precise location and check again.")
     distance, name = min((distance_m(lat, lon, o["lat"], o["lon"]), o["name"]) for o in offices)
-    if not distance <= OFFICE_RADIUS_M:
-        raise AppError(f"You are {distance:.0f} m from {name}. Attendance is allowed within {OFFICE_RADIUS_M} m of an office.")
+    if not distance <= radius:
+        raise AppError(f"You are {distance:.0f} m from {name}. Attendance is allowed within {radius} m of an office.")
     return f"{name} ({distance:.0f} m)"
 
 
@@ -182,15 +183,46 @@ class DB:
 
     def __init__(self, path: str = "data/attendance.db", url: str = ""):
         self.path, self.url = path, url
+        # Idle PostgreSQL connections, reused so each query skips the slow network handshake.
+        self._idle = queue.LifoQueue(maxsize=5)
         if not url:
             Path(path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+
+    def _borrow(self):
+        import psycopg
+        from psycopg.rows import dict_row
+        while True:
+            try:
+                con, returned = self._idle.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                # A connection left idle may have been dropped by the server: test it first.
+                if time.monotonic() - returned > 30:
+                    con.execute("SELECT 1")
+                    con.rollback()
+                if not con.closed:
+                    return con
+            except psycopg.Error:
+                pass
+            con.close()
+        # prepare_threshold=None keeps transaction poolers (e.g. Supabase port 6543) working.
+        return psycopg.connect(self.url, row_factory=dict_row, prepare_threshold=None,
+                               connect_timeout=15)
+
+    def _give_back(self, con):
+        if con.closed or getattr(con, "broken", False):
+            con.close()
+            return
+        try:
+            self._idle.put_nowait((con, time.monotonic()))
+        except queue.Full:
+            con.close()
 
     @contextmanager
     def tx(self, write: bool = False):
         if self.url:
-            import psycopg
-            from psycopg.rows import dict_row
-            con = psycopg.connect(self.url, row_factory=dict_row)
+            con = self._borrow()
         else:
             con = sqlite3.connect(self.path, timeout=20)
             con.row_factory = sqlite3.Row
@@ -198,14 +230,20 @@ class DB:
             con.execute("PRAGMA busy_timeout=20000")
             if write:
                 con.execute("BEGIN IMMEDIATE")
+        reusable = False
         try:
             yield con
             con.commit()
+            reusable = True
         except BaseException:
             con.rollback()
+            reusable = True
             raise
         finally:
-            con.close()
+            if self.url and reusable:
+                self._give_back(con)
+            else:
+                con.close()
 
     def query(self, con, sql, args=()):
         return con.execute(sql.replace("?", "%s") if self.url else sql, args)
@@ -246,19 +284,33 @@ class DB:
                             VALUES(1,'Bright Office','09:30') ON CONFLICT(id) DO NOTHING""")
             # Rename the old default office name already saved in an existing database.
             self.query(con, "UPDATE settings SET company='Bright Office' WHERE company='Neel Office'")
+            cols = self.columns(con, "settings")
+            if "shift_end" not in cols:
+                self.query(con, "ALTER TABLE settings ADD COLUMN shift_end TEXT NOT NULL DEFAULT '18:00'")
+            if "radius_m" not in cols:
+                self.query(con, "ALTER TABLE settings ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 200")
 
     def config(self):
         with self.tx() as con:
-            return self.one(con, "SELECT id,company,shift_start FROM settings WHERE id=1")
+            return self.one(con, "SELECT id,company,shift_start,shift_end,radius_m FROM settings WHERE id=1")
 
-    def save_settings(self, company, shift_start):
+    def save_settings(self, company, shift_start, shift_end=None, radius_m=None):
+        """shift_end and radius_m keep their saved values when omitted."""
         if not company.strip():
             raise AppError("Enter the office name.")
-        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", shift_start):
-            raise AppError("Choose a valid shift start.")
+        current = self.config()
+        shift_end = current["shift_end"] if shift_end is None else shift_end
+        radius_m = current["radius_m"] if radius_m is None else int(radius_m)
+        for value in (shift_start, shift_end):
+            if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+                raise AppError("Choose a valid office time.")
+        if shift_end <= shift_start:
+            raise AppError("Office end time must be after the start time.")
+        if not 20 <= radius_m <= 5000:
+            raise AppError("Allowed distance must be between 20 and 5000 meters.")
         with self.tx(True) as con:
-            self.query(con, "UPDATE settings SET company=?,shift_start=? WHERE id=1",
-                       (company.strip()[:120], shift_start))
+            self.query(con, "UPDATE settings SET company=?,shift_start=?,shift_end=?,radius_m=? WHERE id=1",
+                       (company.strip()[:120], shift_start, shift_end, radius_m))
 
     def employees(self):
         with self.tx() as con:
