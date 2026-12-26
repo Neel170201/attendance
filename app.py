@@ -39,9 +39,6 @@ input, textarea { font-size:16px !important; } /* stops iPhone zoom on focus */
 button[kind="primary"]:not(:disabled), button[kind="primaryFormSubmit"]:not(:disabled) {
   background:var(--accent) !important; border-color:var(--accent) !important; color:#fff !important; }
 
-/* Keep the screen steady (no grey fade) while it refreshes */
-[data-stale="true"] { opacity:1 !important; transition:none !important; }
-
 /* Segmented menus */
 .st-key-admin_nav [role="radiogroup"], .st-key-login_switch [role="radiogroup"],
 .st-key-report_tabs [role="radiogroup"] { display:flex; flex-wrap:wrap; gap:6px; }
@@ -293,59 +290,27 @@ export default function({ parentElement, data, setTriggerValue }) {
   const note = parentElement.querySelector("p");
   const enabled = { in: data.can_in, out: data.can_out };
   const reset = () => buttons.forEach((b) => { b.disabled = !enabled[b.dataset.kind]; });
-  const options = { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 };
-  const good = (p) => p && Date.now() - p.timestamp < 30000 && p.coords.accuracy <= 100;
   reset();
-
-  // If location is already allowed, start reading GPS now so the tap is instant.
-  // This never opens a permission prompt, and nothing is sent until a button is tapped.
-  let alive = true;
-  if (navigator.permissions && navigator.geolocation) {
-    navigator.permissions.query({ name: "geolocation" }).then((status) => {
-      if (alive && status.state === "granted" && parentElement.watchId == null && (data.can_in || data.can_out)) {
-        parentElement.watchId = navigator.geolocation.watchPosition(
-          (p) => { parentElement.fix = p; }, () => {}, options);
-      }
-    }).catch(() => {});
-  }
-
   buttons.forEach((button) => {
     button.onclick = () => {
       if (!navigator.geolocation) { note.textContent = "This browser cannot share location."; return; }
-      const send = (p) => {
-        reset(); note.textContent = "Saving your punch…";
-        setTriggerValue("punch", { kind: button.dataset.kind, lat: p.coords.latitude,
-          lon: p.coords.longitude, accuracy: p.coords.accuracy });
-      };
       buttons.forEach((b) => { b.disabled = true; });
-      if (good(parentElement.fix)) { send(parentElement.fix); return; }
       note.textContent = "Verifying office location…";
-      // Finish as soon as a good reading arrives; after 8 seconds use the best one so far.
-      let best = null, done = false, watch = null, timer = null, limit = null;
-      const finish = (error) => {
-        if (done) return;
-        done = true;
-        navigator.geolocation.clearWatch(watch); clearTimeout(timer); clearTimeout(limit);
-        if (best) { send(best); return; }
-        reset();
-        note.textContent = error && error.code === 1
-          ? "Location is blocked. Allow location for this site in your browser settings, then tap again."
-          : "Could not get your location. Turn on GPS and tap again.";
-      };
-      watch = navigator.geolocation.watchPosition((p) => {
-        if (!best || p.coords.accuracy < best.coords.accuracy) best = p;
-        if (p.coords.accuracy <= 100) finish();
-      }, (e) => { if (e.code === 1) { best = null; finish(e); } }, options);
-      timer = setTimeout(() => { if (best) finish(); }, 8000);
-      limit = setTimeout(() => finish(), 30000);
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          reset(); note.textContent = "";
+          setTriggerValue("punch", { kind: button.dataset.kind, lat: p.coords.latitude,
+            lon: p.coords.longitude, accuracy: p.coords.accuracy });
+        },
+        (e) => {
+          reset();
+          note.textContent = e.code === 1
+            ? "Location is blocked. Allow location for this site in your browser settings, then tap again."
+            : "Could not get your location. Turn on GPS and tap again.";
+        },
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
     };
   });
-
-  return () => {
-    alive = false;
-    if (parentElement.watchId != null) navigator.geolocation.clearWatch(parentElement.watchId);
-    parentElement.watchId = null;
-  };
 }
 """
 punch_component = st.components.v2.component(

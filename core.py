@@ -6,7 +6,6 @@ import hashlib
 import hmac
 import io
 import math
-import queue
 import re
 import secrets
 import sqlite3
@@ -183,46 +182,15 @@ class DB:
 
     def __init__(self, path: str = "data/attendance.db", url: str = ""):
         self.path, self.url = path, url
-        # Idle PostgreSQL connections, reused so each query skips the slow network handshake.
-        self._idle = queue.LifoQueue(maxsize=5)
         if not url:
             Path(path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
-
-    def _borrow(self):
-        import psycopg
-        from psycopg.rows import dict_row
-        while True:
-            try:
-                con, returned = self._idle.get_nowait()
-            except queue.Empty:
-                break
-            try:
-                # A connection left idle may have been dropped by the server: test it first.
-                if time.monotonic() - returned > 30:
-                    con.execute("SELECT 1")
-                    con.rollback()
-                if not con.closed:
-                    return con
-            except psycopg.Error:
-                pass
-            con.close()
-        # prepare_threshold=None keeps transaction poolers (e.g. Supabase port 6543) working.
-        return psycopg.connect(self.url, row_factory=dict_row, prepare_threshold=None,
-                               connect_timeout=15)
-
-    def _give_back(self, con):
-        if con.closed or getattr(con, "broken", False):
-            con.close()
-            return
-        try:
-            self._idle.put_nowait((con, time.monotonic()))
-        except queue.Full:
-            con.close()
 
     @contextmanager
     def tx(self, write: bool = False):
         if self.url:
-            con = self._borrow()
+            import psycopg
+            from psycopg.rows import dict_row
+            con = psycopg.connect(self.url, row_factory=dict_row)
         else:
             con = sqlite3.connect(self.path, timeout=20)
             con.row_factory = sqlite3.Row
@@ -230,20 +198,14 @@ class DB:
             con.execute("PRAGMA busy_timeout=20000")
             if write:
                 con.execute("BEGIN IMMEDIATE")
-        reusable = False
         try:
             yield con
             con.commit()
-            reusable = True
         except BaseException:
             con.rollback()
-            reusable = True
             raise
         finally:
-            if self.url and reusable:
-                self._give_back(con)
-            else:
-                con.close()
+            con.close()
 
     def query(self, con, sql, args=()):
         return con.execute(sql.replace("?", "%s") if self.url else sql, args)
